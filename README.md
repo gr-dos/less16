@@ -102,6 +102,9 @@ SHA-256 written in the script before unpacking it, and unpacks it into
 `build/fpc8086`. This needs `curl`, `xz` and `sha256sum`. To move to a
 newer FPC, change `version` and `sha256` in the script together.
 
+`make test` needs `dosbox-x` and `perl` on the host, whichever copy of
+the compiler is used.
+
 To use a copy of the same release unpacked elsewhere:
 
     make FPC8086_ROOT=$HOME/opt/fpc/3.2.2
@@ -124,7 +127,8 @@ template conventions for gr-dos utilities, in a Free Pascal layout:
    hello16's README for the `gh api` command).
 3. **Tests run under DOSBox-X** via `make test`. `tests/run.sh` needs
    `dosbox-x` (override with `DOSBOX=`; `KEEP=1` keeps the work
-   directory) and runs it as an 8086 (`cputype=8086`, `core=normal`), so
+   directory) and `perl` (to patch a copy of `less.exe` for the test of a
+   286 without an FPU), and runs DOSBox-X as an 8086 (`cputype=8086`, `core=normal`), so
    a later-CPU instruction fails the suite. One `steps.bat` runs every
    DOS-side step; step N records its exit status in `RN.TXT` and its
    standard output in `ON.TXT`, checked on the host. The viewer is

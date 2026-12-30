@@ -27,6 +27,7 @@ exe=${1:-$top/less.exe}
 DOSBOX=${DOSBOX:-dosbox-x}
 
 command -v "$DOSBOX" >/dev/null || { echo "$DOSBOX not found" >&2; exit 2; }
+command -v perl >/dev/null || { echo "perl not found" >&2; exit 2; }
 [ -f "$exe" ] || { echo "$exe not found" >&2; exit 2; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/dosless.XXXXXX")
@@ -221,11 +222,17 @@ EOS
 # two FNSTSW instructions of the run-time library's INT 10h exception
 # handler replaced by stores of FFFFh.  It needs fpu=false: when the
 # library finds an FPU it unhooks INT 10h itself.
-perl -0777 -pe '
-    $n = s/\xdd\x3e(..)(\xf6\x06\1\x80\x74\x21)/\xc7\x06$1\xff\xff\x90\x90\x90\x90\x90/s;
-    $n += s/\xdd\x7e\xfe\xdb\xe2/\xc7\x46\xfe\xff\xff/;
-    END { exit($n != 2) }' less.exe > lessnf.exe ||
-    { echo "FNSTSW sites not found in less.exe" >&2; exit 2; }
+# Each signature must occur exactly once.
+perl -0777 -ne '
+    $hook = qr/\xdd\x3e(..)\xf6\x06\1\x80\x74\x21/s;
+    $handler = qr/\xdd\x7e\xfe\xdb\xe2/;
+    $h = () = /$hook/g;
+    $e = () = /$handler/g;
+    die "FNSTSW signatures in less.exe: hook $h, handler $e; expected 1 of each\n"
+        unless $h == 1 && $e == 1;
+    s/$hook/\xc7\x06$1\xff\xff\x90\x90\x90\x90\x90/;
+    s/$handler/\xc7\x46\xfe\xff\xff/;
+    print' less.exe > lessnf.exe || exit 2
 cat > nofpu.bat <<'EOS'
 @echo off
 autotype -w 1.5 -p 0.2 kp_3 esc

@@ -187,7 +187,7 @@ Possible Pascal units include `Dos` and `Crt`, but **verify behavior under redir
 
 Avoid dynamic allocation designs that assume 32-bit flat pointers or heap objects larger than 64 KiB. Avoid floating-point dependencies.
 
-**INT 10h and machines without an FPU:** the FPC 3.2.2 RTL hooks INT 10h (video BIOS, but also the 286+ coprocessor error exception) and uses `FNSTSW` to tell the two apart, yet leaves the hook in place when it detects no FPU. On a 286 without a 287 the status reads as garbage, and the first video call made through `Intr` ends in run-time error 216 (issue #4). `screen16` therefore gives INT 10h back to the BIOS in its initialization; the program uses no floating point. `tests/run.sh` covers this with a copy of `less.exe` patched to read an all-ones status, because emulators do not reproduce it.
+**INT 10h and machines without an FPU:** the FPC 3.2.2 RTL hooks INT 10h (video BIOS, but also the 286+ coprocessor error exception) and uses `FNSTSW` to tell the two apart, yet leaves the hook in place when it detects no FPU. On a 286 without a 287 the status reads as garbage, and the first video call made through `Intr` ends in run-time error 216 (issue #4). `screen16` therefore gives INT 10h back to the BIOS in its initialization when the RTL found no FPU (`Test8087 = 0`); with an FPU the RTL's own setup is left alone. `tests/run.sh` covers this with a copy of `less.exe` patched to read an all-ones status, because emulators do not reproduce it.
 
 ### 6.2 Event loop (conceptual)
 
