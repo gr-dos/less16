@@ -27,6 +27,7 @@ exe=${1:-$top/less.exe}
 DOSBOX=${DOSBOX:-dosbox-x}
 
 command -v "$DOSBOX" >/dev/null || { echo "$DOSBOX not found" >&2; exit 2; }
+command -v perl >/dev/null || { echo "perl not found" >&2; exit 2; }
 [ -f "$exe" ] || { echo "$exe not found" >&2; exit 2; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/dosless.XXXXXX")
@@ -216,14 +217,39 @@ type a.txt | less >o27.txt
 call rc 27
 EOS
 
-# dosbox BATCH SECONDS: run BATCH in a headless DOSBox-X emulating an
-# 8086
+# A 286 without a 287 (issue #4): there FNSTSW stores garbage (all ones
+# here), which no emulator reproduces.  lessnf.exe is less.exe with the
+# two FNSTSW instructions of the run-time library's INT 10h exception
+# handler replaced by stores of FFFFh.  It needs fpu=false: when the
+# library finds an FPU it unhooks INT 10h itself.
+# Each signature must occur exactly once.
+perl -0777 -ne '
+    $hook = qr/\xdd\x3e(..)\xf6\x06\1\x80\x74\x21/s;
+    $handler = qr/\xdd\x7e\xfe\xdb\xe2/;
+    $h = () = /$hook/g;
+    $e = () = /$handler/g;
+    die "FNSTSW signatures in less.exe: hook $h, handler $e; expected 1 of each\n"
+        unless $h == 1 && $e == 1;
+    s/$hook/\xc7\x06$1\xff\xff\x90\x90\x90\x90\x90/;
+    s/$handler/\xc7\x46\xfe\xff\xff/;
+    print' less.exe > lessnf.exe || exit 2
+cat > nofpu.bat <<'EOS'
+@echo off
+autotype -w 1.5 -p 0.2 kp_3 esc
+lessnf a.txt >o53.txt
+call rc 53
+EOS
+
+# dosbox BATCH SECONDS [OPTION...]: run BATCH in a headless DOSBox-X
+# emulating an 8086, unless the DOSBox-X OPTIONs say otherwise
 dosbox() {
-    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout -k 10 "$2" \
+    batch=$1 secs=$2
+    shift 2
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout -k 10 "$secs" \
         "$DOSBOX" -defaultconf -silent -nogui -nomenu \
-        -set "cputype=8086" -set "core=normal" -set "cpu cycles=max" \
+        -set "cputype=8086" -set "core=normal" -set "cpu cycles=max" "$@" \
         -c "mount c \"$work\"" -c "c:" \
-        -c "$1" -c "exit" >>dosbox.log 2>&1
+        -c "$batch" -c "exit" >>dosbox.log 2>&1
 }
 
 dosbox steps.bat 300
@@ -236,6 +262,12 @@ for try in 1 2 3; do
     dosbox smoke.bat 30
     [ -f R26.TXT ] && [ -f R27.TXT ] && break
     echo "note: AUTOTYPE smoke run $try hung"
+done
+for try in 1 2 3; do
+    rm -f R53.TXT O53.TXT
+    dosbox nofpu.bat 30 -set "cputype=286" -set "fpu=false"
+    [ -f R53.TXT ] && break
+    echo "note: AUTOTYPE no-FPU run $try hung"
 done
 
 # ------------------------------------------------------------------
@@ -731,6 +763,10 @@ rc 26 0
 expect 26 < /dev/null
 rc 27 0
 expect 27 < /dev/null
+
+# no FPU: BIOS video calls are not mistaken for coprocessor errors
+rc 53 0
+expect 53 < /dev/null
 
 # ------------------------------------------------------------------
 

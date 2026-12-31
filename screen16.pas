@@ -45,6 +45,19 @@ var
   SavedShape: Word;
   Virt: PVirt;
 
+{ INT 10h is both the video BIOS and the 286+ coprocessor error
+  exception, and the FPC 3.2.2 run-time library hooks it for the latter.
+  Its handler reads the FPU status with FNSTSW to tell the two apart, but
+  the library leaves it installed when it finds no FPU.  On a 286 without
+  a 287 the status then reads as garbage, and the first BIOS video call
+  dies with run-time error 216 (issue #4).  So without an FPU, give the
+  vector back to the BIOS; with one, the library has set it up itself. }
+procedure UnhookInt10;
+begin
+  if Test8087 = 0 then
+    SetIntVec($10, System.SaveInt10);
+end;
+
 procedure ScreenDetect(Test: Boolean; Cols, Rows: Word);
 var
   R: Registers;
@@ -163,6 +176,7 @@ begin
 end;
 
 begin
+  UnhookInt10;
   Active := False;
   TestMode := False;
 end.
